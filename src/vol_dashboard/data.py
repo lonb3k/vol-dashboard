@@ -12,6 +12,7 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
+from .sessions import quote_session
 from .universe import FUTURES_MONTH_CODES
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -157,7 +158,7 @@ def option_chain(ticker: str, target_days: int = 30) -> tuple[pd.DataFrame, pd.T
     if not expiries:
         return pd.DataFrame(), pd.NaT, float("nan")
 
-    today = pd.Timestamp.today().normalize()
+    today = quote_session()
     exp_dates = [pd.Timestamp(e) for e in expiries]
     # closest expiry to target, but at least 7 days out to avoid pin/gamma noise
     candidates = [e for e in exp_dates if (e - today).days >= 7] or exp_dates

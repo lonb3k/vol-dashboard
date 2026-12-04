@@ -20,6 +20,7 @@ import pandas as pd
 import yfinance as yf
 
 from .options import RISK_FREE
+from .sessions import quote_session
 
 
 @dataclass
@@ -102,7 +103,7 @@ def _pick_expiries(expiries: list[pd.Timestamp], today: pd.Timestamp) -> tuple[p
 def replicate_vix(ticker: str = "SPY", r: float = RISK_FREE) -> dict:
     """Returns {'vix': float, 'near': ExpiryVariance, 'next': ExpiryVariance, 'spot': float} or {'error': ...}."""
     tk = yf.Ticker(ticker)
-    today = pd.Timestamp.today().normalize()
+    today = quote_session()
     exps = [pd.Timestamp(e) for e in tk.options]
     picked = _pick_expiries(exps, today)
     if picked is None:

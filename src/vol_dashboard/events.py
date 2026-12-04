@@ -119,7 +119,8 @@ def implied_move_from_chain(ticker: str, event_date: pd.Timestamp) -> dict:
     """
     from .data import listed_expiries, option_chain_for_expiry
     from .options import clean_chain, skew_metrics
-    today = pd.Timestamp.today().normalize()
+    from .sessions import quote_session
+    today = quote_session()
     exps = [e for e in listed_expiries(ticker) if e >= event_date and e > today]
     if len(exps) < 2:
         return {"error": "need two listed expiries after the event"}

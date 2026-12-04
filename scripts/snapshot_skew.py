@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import sys
 import warnings
-from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -21,6 +20,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from vol_dashboard.data import DATA_DIR, option_chain  # noqa: E402
 from vol_dashboard.options import clean_chain, skew_metrics  # noqa: E402
+from vol_dashboard.sessions import quote_session  # noqa: E402
 from vol_dashboard.universe import UNIVERSE  # noqa: E402
 
 HISTORY = DATA_DIR / "skew_history.csv"
@@ -30,7 +30,7 @@ COLUMNS = ["date", "asset", "proxy", "tenor_target", "expiry", "days", "spot", "
 
 
 def snapshot() -> pd.DataFrame:
-    today = date.today().isoformat()
+    today = quote_session().date().isoformat()
     rows = []
     for a in UNIVERSE:
         if not a.option_proxy:
@@ -53,15 +53,19 @@ def snapshot() -> pd.DataFrame:
     return pd.DataFrame(rows, columns=COLUMNS)
 
 
+def merge(hist: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
+    """One row per session, asset and tenor: the latest read, except that a stale one (before the open) never replaces a fresh one."""
+    both = pd.concat([hist, new], ignore_index=True).sort_values("stale", ascending=False, kind="stable")
+    return both.drop_duplicates(subset=["date", "proxy", "tenor_target"], keep="last")
+
+
 def main() -> None:
     new = snapshot()
     if new.empty:
         print("nothing captured")
         return
     if HISTORY.exists():
-        hist = pd.read_csv(HISTORY)
-        merged = pd.concat([hist, new], ignore_index=True)
-        merged = merged.drop_duplicates(subset=["date", "proxy", "tenor_target"], keep="last")
+        merged = merge(pd.read_csv(HISTORY), new)
     else:
         merged = new
     merged.sort_values(["date", "asset", "tenor_target"]).to_csv(HISTORY, index=False)

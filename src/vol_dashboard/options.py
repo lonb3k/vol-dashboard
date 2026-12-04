@@ -16,6 +16,8 @@ import pandas as pd
 from scipy.optimize import brentq
 from scipy.stats import norm
 
+from .sessions import quote_session
+
 RISK_FREE = 0.04  # flat rate, good enough for 1-3 month tenors on ETF options
 
 
@@ -86,7 +88,7 @@ def clean_chain(chain: pd.DataFrame, spot: float, expiry: pd.Timestamp,
     if chain.empty or not np.isfinite(spot):
         return empty
 
-    t = max((expiry - pd.Timestamp.today().normalize()).days, 1) / 365
+    t = max((expiry - quote_session()).days, 1) / 365
     disc = float(np.exp(-RISK_FREE * t))
     mid, stale = _mid(chain)
     F = implied_forward(chain, mid, spot, disc)

@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 
 from vol_dashboard import options as o
+from vol_dashboard.sessions import quote_session
 
 
 def test_implied_vol_round_trip():
@@ -29,7 +30,7 @@ def test_forward_recovered_from_parity():
     disc = np.exp(-o.RISK_FREE * t)
     F = 101.5  # dividends/carry push the forward away from spot
     chain = _chain(spot, F, t, disc, lambda m: 0.2)
-    cleaned, info = o.clean_chain(chain, spot, pd.Timestamp.today().normalize() + pd.Timedelta(days=30))
+    cleaned, info = o.clean_chain(chain, spot, quote_session() + pd.Timedelta(days=30))
     assert abs(info["forward"] - F) < 0.05
     # flat smile in, flat smile out
     assert cleaned["iv_pct"].std() < 0.05
@@ -39,7 +40,7 @@ def test_forward_recovered_from_parity():
 def test_risk_reversal_sign_follows_skew():
     spot, t = 100.0, 30 / 365
     disc = np.exp(-o.RISK_FREE * t)
-    exp = pd.Timestamp.today().normalize() + pd.Timedelta(days=30)
+    exp = quote_session() + pd.Timedelta(days=30)
     put_skew = lambda m: 0.2 + 0.4 * max(1 - m, 0)      # equity-like
     call_skew = lambda m: 0.3 + 0.4 * max(m - 1, 0)     # crude-like
     for smile, sign in [(put_skew, -1), (call_skew, +1)]:
