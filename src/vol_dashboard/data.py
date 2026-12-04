@@ -31,6 +31,25 @@ def _flatten(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+SESSION_FINAL = "16:30"  # New York time: the VIX trades until 16:15 and Yahoo quotes it 15 minutes late
+
+
+def completed_sessions(df: pd.DataFrame, now: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Drop the bar of a US session that has not closed yet. Yahoo serves it like any other day, and the
+    scheduled runs can start hours late, in the middle of the next session."""
+    if df.empty:
+        return df
+    now = now if now is not None else pd.Timestamp.now(tz="America/New_York")
+    last = now.tz_localize(None).normalize()
+    if now.strftime("%H:%M") < SESSION_FINAL:
+        last -= pd.Timedelta(days=1)
+    return df[df.index <= last]
+
+
+def _read_mirror(path: Path) -> pd.DataFrame:
+    return completed_sessions(pd.read_csv(path, index_col=0, parse_dates=True))
+
+
 def load_ohlc(ticker: str, start: str = "2010-01-01", offline: bool = False) -> pd.DataFrame:
     """Daily OHLC for one ticker. Returns an empty frame if nothing is available.
     BBG:/BBGIV: tickers are local Bloomberg extracts (see bloomberg.py), never fetched or mirrored here."""
@@ -40,7 +59,7 @@ def load_ohlc(ticker: str, start: str = "2010-01-01", offline: bool = False) -> 
         return df[df.index >= pd.Timestamp(start)]
     path = _cache_path(ticker)
     if offline and path.exists():
-        return pd.read_csv(path, index_col=0, parse_dates=True)
+        return _read_mirror(path)
 
     try:
         raw = yf.download(ticker, start=start, auto_adjust=False, progress=False, threads=False)
@@ -50,14 +69,15 @@ def load_ohlc(ticker: str, start: str = "2010-01-01", offline: bool = False) -> 
 
     if raw.empty or "Close" not in raw:
         if path.exists():
-            return pd.read_csv(path, index_col=0, parse_dates=True)
+            return _read_mirror(path)
         return pd.DataFrame(columns=OHLC)
 
     df = raw[OHLC].dropna(subset=["Close"]).copy()
     df.index = pd.to_datetime(df.index).tz_localize(None)
     df.index.name = "Date"
+    df = completed_sessions(df)
     if path.exists():  # merge into the mirror: a short request must never clobber a long history
-        old = pd.read_csv(path, index_col=0, parse_dates=True)
+        old = _read_mirror(path)
         df = df.combine_first(old)[OHLC]
         df.index.name = "Date"
     df.to_csv(path)
@@ -109,13 +129,16 @@ def futures_curve(root: str, exchange: str, n_months: int = 12, offline: bool = 
             hist = yf.Ticker(code).history(period="5d")
         except Exception:
             continue
+        if not hist.empty:
+            hist.index = pd.to_datetime(hist.index).tz_localize(None)
+            hist = completed_sessions(hist)
         if hist.empty:
             continue
         rows.append({
             "contract": code,
             "expiry_month": pd.Timestamp(year=year, month=month, day=1),
             "price": float(hist["Close"].iloc[-1]),
-            "last_trade": pd.Timestamp(hist.index[-1]).tz_localize(None).normalize(),
+            "last_trade": pd.Timestamp(hist.index[-1]).normalize(),
         })
     curve = drop_stale(pd.DataFrame(rows))
     if not curve.empty:

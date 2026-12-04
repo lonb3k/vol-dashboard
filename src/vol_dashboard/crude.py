@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
-from .data import DATA_DIR
+from .data import DATA_DIR, _read_mirror, completed_sessions
 from .metrics import ANN, forward_realized
 from .universe import FUTURES_MONTH_CODES
 
@@ -55,16 +55,17 @@ def list_contracts(root: str, exchange: str, n_months: int = 48) -> list[tuple[s
 def load_contract(code: str, offline: bool = False) -> pd.DataFrame:
     path = CONTRACT_DIR / f"{code.replace('.', '_')}.csv"
     if offline:
-        return pd.read_csv(path, index_col=0, parse_dates=True) if path.exists() else pd.DataFrame()
+        return _read_mirror(path) if path.exists() else pd.DataFrame()
     try:
         h = yf.Ticker(code).history(period="max", auto_adjust=False)
     except Exception:
         h = pd.DataFrame()
     if h.empty:
-        return pd.read_csv(path, index_col=0, parse_dates=True) if path.exists() else pd.DataFrame()
+        return _read_mirror(path) if path.exists() else pd.DataFrame()
     h = h[["Open", "High", "Low", "Close", "Volume"]].copy()
     h.index = pd.to_datetime(h.index).tz_localize(None)
     h.index.name = "Date"
+    h = completed_sessions(h)
     h.to_csv(path)
     return h
 
